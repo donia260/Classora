@@ -123,3 +123,6 @@ GitHub: [@OunaiesEya](https://github.com/OunaiesEya)
 ---
 
 *Classora — Connecting the school community through technology.*
+
+## Workflow Git
+Voir GIT_WORKFLOW.md pour les regles Git de l'equipe.
