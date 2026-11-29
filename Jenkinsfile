@@ -1,4 +1,5 @@
 
+
 pipeline {
     agent any
 
@@ -11,6 +12,7 @@ pipeline {
     }
 
     stages {
+
         stage('PR Validation') {
             when {
                 changeRequest target: 'dev'
@@ -32,10 +34,6 @@ pipeline {
 
         stage('Setup') {
             steps {
-                echo 'Checking Node.js and npm versions...'
-                bat 'node --version'
-                bat 'npm.cmd --version'
-
                 echo 'Installing dependencies...'
                 bat 'npm.cmd ci --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 --fetch-timeout=300000'
             }
@@ -45,6 +43,35 @@ pipeline {
             steps {
                 echo 'Building Classora application...'
                 bat 'npm.cmd run build'
+            }
+        }
+
+        stage('Parallel Node Builds') {
+            when {
+                branch 'dev'
+            }
+            parallel {
+                stage('Node.js 20') {
+                    steps {
+                        bat '''
+                            docker run --rm ^
+                            -v "%WORKSPACE%:/app" ^
+                            -w /app ^
+                            node:20-alpine sh -c "npm ci && npm run build"
+                        '''
+                    }
+                }
+
+                stage('Node.js 22') {
+                    steps {
+                        bat '''
+                            docker run --rm ^
+                            -v "%WORKSPACE%:/app" ^
+                            -w /app ^
+                            node:22-alpine sh -c "npm ci && npm run build"
+                        '''
+                    }
+                }
             }
         }
 
@@ -69,6 +96,15 @@ pipeline {
                 bat '''
                     docker run -d -P --name classora-ci-%BUILD_NUMBER% classora:%BUILD_NUMBER%
                 '''
+            }
+        }
+
+        stage('Tag Detection') {
+            when {
+                buildingTag()
+            }
+            steps {
+                echo "Version tag detected: ${env.TAG_NAME}"
             }
         }
     }
