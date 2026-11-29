@@ -50,3 +50,16 @@ git push origin v1.0.0
 
 Un tag n'est jamais supprimé : en cas d'erreur, on publie v1.0.1.
 
+## Convention de nommage des branches
+| Préfixe | Usage | Exemple |
+|---|---|---|
+| feature/ | Nouvelle fonctionnalité | feature/jenkinsfile-pipelines |
+| fix/ | Correction de bug | fix/nginx-healthcheck |
+| docs/ | Documentation, rapport | docs/branch-convention |
+| ci/ | Pipelines, Docker | ci/smoke-tests |
+
+Règles :
+- minuscules, mots séparés par des tirets, pas d'espaces ni d'accents ;
+- un seul sujet par branche ;
+- toujours créée depuis dev et fusionnée vers dev par Pull Request ;
+- supprimée après la fusion.
