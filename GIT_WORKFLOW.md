@@ -50,3 +50,5 @@ git push origin v1.0.0
 
 Un tag n'est jamais supprimé : en cas d'erreur, on publie v1.0.1.
 
+
+Demo : changement valide.
