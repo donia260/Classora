@@ -1,5 +1,4 @@
 
-
 pipeline {
     agent any
 
@@ -13,6 +12,13 @@ pipeline {
 
     stages {
 
+        stage('Checkout') {
+            steps {
+                echo 'Checking out Classora source code...'
+                checkout scm
+            }
+        }
+
         stage('PR Validation') {
             when {
                 changeRequest target: 'dev'
@@ -25,14 +31,27 @@ pipeline {
             }
         }
 
-        stage('Checkout') {
+        stage('Tag Detection') {
+            when {
+                buildingTag()
+            }
             steps {
-                echo 'Checking out Classora source code...'
-                checkout scm
+                script {
+                    if (!(env.TAG_NAME ==~ /^v\d+\.\d+\.\d+$/)) {
+                        error("Invalid version tag: ${env.TAG_NAME}. Expected vX.Y.Z")
+                    }
+                }
+                echo "Valid version tag detected: ${env.TAG_NAME}"
             }
         }
 
         stage('Setup') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    buildingTag()
+                }
+            }
             steps {
                 echo 'Installing dependencies...'
                 bat 'npm.cmd ci --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 --fetch-timeout=300000'
@@ -40,6 +59,12 @@ pipeline {
         }
 
         stage('Build') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    buildingTag()
+                }
+            }
             steps {
                 echo 'Building Classora application...'
                 bat 'npm.cmd run build'
@@ -55,9 +80,8 @@ pipeline {
                     steps {
                         bat '''
                             docker run --rm ^
-                            -v "%WORKSPACE%:/app" ^
-                            -w /app ^
-                            node:20-alpine sh -c "npm ci && npm run build"
+                            -v "%WORKSPACE%:/src:ro" ^
+                            node:20-alpine sh -c "cp -R /src /tmp/classora && cd /tmp/classora && npm ci --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 --fetch-timeout=300000 && npm run build"
                         '''
                     }
                 }
@@ -66,9 +90,8 @@ pipeline {
                     steps {
                         bat '''
                             docker run --rm ^
-                            -v "%WORKSPACE%:/app" ^
-                            -w /app ^
-                            node:22-alpine sh -c "npm ci && npm run build"
+                            -v "%WORKSPACE%:/src:ro" ^
+                            node:22-alpine sh -c "cp -R /src /tmp/classora && cd /tmp/classora && npm ci --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 --fetch-timeout=300000 && npm run build"
                         '''
                     }
                 }
@@ -76,6 +99,13 @@ pipeline {
         }
 
         stage('Docker Build') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    branch 'dev'
+                    buildingTag()
+                }
+            }
             steps {
                 withCredentials([
                     string(credentialsId: 'supabase-url', variable: 'SUPABASE_URL'),
@@ -85,26 +115,24 @@ pipeline {
                         docker build ^
                         --build-arg VITE_SUPABASE_URL=%SUPABASE_URL% ^
                         --build-arg VITE_SUPABASE_ANON_KEY=%SUPABASE_ANON_KEY% ^
-                        -t classora:%BUILD_NUMBER% .
+                        -t %DOCKER_IMAGE%:%BUILD_NUMBER% .
                     '''
                 }
             }
         }
 
         stage('Docker Run') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    branch 'dev'
+                    buildingTag()
+                }
+            }
             steps {
                 bat '''
-                    docker run -d -P --name classora-ci-%BUILD_NUMBER% classora:%BUILD_NUMBER%
+                    docker run -d -P --name classora-ci-%BUILD_NUMBER% %DOCKER_IMAGE%:%BUILD_NUMBER%
                 '''
-            }
-        }
-
-        stage('Tag Detection') {
-            when {
-                buildingTag()
-            }
-            steps {
-                echo "Version tag detected: ${env.TAG_NAME}"
             }
         }
     }
@@ -115,4 +143,3 @@ pipeline {
         }
     }
 }
-
