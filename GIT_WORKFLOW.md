@@ -50,6 +50,8 @@ git push origin v1.0.0
 
 Un tag n'est jamais supprimé : en cas d'erreur, on publie v1.0.1.
 
+Demo : changement valide.
+
 ## Convention de nommage des branches
 | Préfixe | Usage | Exemple |
 |---|---|---|
@@ -62,4 +64,4 @@ Règles :
 - minuscules, mots séparés par des tirets, pas d'espaces ni d'accents ;
 - un seul sujet par branche ;
 - toujours créée depuis dev et fusionnée vers dev par Pull Request ;
-- supprimée après la fusion.
+- supprimée après la fusion
