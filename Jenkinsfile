@@ -8,6 +8,7 @@ pipeline {
 
     environment {
         DOCKER_IMAGE = 'classora'
+        BASH_EXE = 'C:\\Program Files\\Git\\bin\\bash.exe'
     }
 
     stages {
@@ -115,7 +116,7 @@ pipeline {
                         docker build ^
                         --build-arg VITE_SUPABASE_URL=%SUPABASE_URL% ^
                         --build-arg VITE_SUPABASE_ANON_KEY=%SUPABASE_ANON_KEY% ^
-                        -t %DOCKER_IMAGE%:%BUILD_NUMBER% .
+                        -t %DOCKER_IMAGE%:%BUILD_NUMBER% . > build.log 2>&1 || (type build.log & exit /b 1)
                     '''
                 }
             }
@@ -131,14 +132,30 @@ pipeline {
             }
             steps {
                 bat '''
-                    docker run -d -P --name classora-ci-%BUILD_NUMBER% %DOCKER_IMAGE%:%BUILD_NUMBER%
+                    docker run -d -p 8081:80 --name classora-ci-%BUILD_NUMBER% %DOCKER_IMAGE%:%BUILD_NUMBER%
                 '''
+            }
+        }
+
+        stage('Smoke Test') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    branch 'dev'
+                    buildingTag()
+                }
+            }
+            steps {
+                echo 'Running smoke tests against the container...'
+                bat '"%BASH_EXE%" scripts/smoke-test.sh http://localhost:8081 smoke-results.txt'
             }
         }
     }
 
     post {
         always {
+            bat "\"%BASH_EXE%\" scripts/pipeline-report.sh ${currentBuild.currentResult} pipeline-report.txt"
+            archiveArtifacts artifacts: 'build.log, smoke-results.txt, pipeline-report.txt', allowEmptyArchive: true
             bat 'docker rm -f classora-ci-%BUILD_NUMBER% 2>NUL || exit /b 0'
         }
     }
