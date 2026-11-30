@@ -8,7 +8,6 @@ pipeline {
 
     environment {
         DOCKER_IMAGE = 'classora'
-        BASH_EXE = 'C:\\Program Files\\Git\\bin\\bash.exe'
     }
 
     stages {
@@ -132,7 +131,7 @@ pipeline {
             }
             steps {
                 bat '''
-                    docker run -d -p 8081:80 --name classora-ci-%BUILD_NUMBER% %DOCKER_IMAGE%:%BUILD_NUMBER%
+                    docker run -d -P --name classora-ci-%BUILD_NUMBER% %DOCKER_IMAGE%:%BUILD_NUMBER%
                 '''
             }
         }
@@ -146,15 +145,30 @@ pipeline {
                 }
             }
             steps {
-                echo 'Running smoke tests against the container...'
-                bat '"%BASH_EXE%" scripts/smoke-test.sh http://localhost:8081 smoke-results.txt'
+                echo 'Running smoke tests inside the network of the app container...'
+                bat '''
+                    docker run --rm --user root ^
+                    --network container:classora-ci-%BUILD_NUMBER% ^
+                    -v "%WORKSPACE%:/w" -w /w ^
+                    --entrypoint sh curlimages/curl:latest ^
+                    scripts/smoke-test.sh http://localhost:80 smoke-results.txt
+                '''
             }
         }
     }
 
     post {
         always {
-            bat "\"%BASH_EXE%\" scripts/pipeline-report.sh ${currentBuild.currentResult} pipeline-report.txt"
+            echo 'Generating pipeline report...'
+            bat """
+                docker run --rm --user root ^
+                -v "%WORKSPACE%:/w" -w /w ^
+                -e JOB_NAME -e BUILD_NUMBER -e BUILD_URL -e BRANCH_NAME ^
+                -e CHANGE_ID -e CHANGE_TARGET -e TAG_NAME -e GIT_COMMIT ^
+                -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=* ^
+                --entrypoint sh alpine/git:latest ^
+                scripts/pipeline-report.sh ${currentBuild.currentResult} pipeline-report.txt || exit /b 0
+            """
             archiveArtifacts artifacts: 'build.log, smoke-results.txt, pipeline-report.txt', allowEmptyArchive: true
             bat 'docker rm -f classora-ci-%BUILD_NUMBER% 2>NUL || exit /b 0'
         }
