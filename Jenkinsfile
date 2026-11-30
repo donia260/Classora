@@ -115,7 +115,7 @@ pipeline {
                         docker build ^
                         --build-arg VITE_SUPABASE_URL=%SUPABASE_URL% ^
                         --build-arg VITE_SUPABASE_ANON_KEY=%SUPABASE_ANON_KEY% ^
-                        -t %DOCKER_IMAGE%:%BUILD_NUMBER% .
+                        -t %DOCKER_IMAGE%:%BUILD_NUMBER% . > build.log 2>&1 || (type build.log & exit /b 1)
                     '''
                 }
             }
@@ -135,10 +135,41 @@ pipeline {
                 '''
             }
         }
+
+        stage('Smoke Test') {
+            when {
+                anyOf {
+                    changeRequest target: 'dev'
+                    branch 'dev'
+                    buildingTag()
+                }
+            }
+            steps {
+                echo 'Running smoke tests inside the network of the app container...'
+                bat '''
+                    docker run --rm --user root ^
+                    --network container:classora-ci-%BUILD_NUMBER% ^
+                    -v "%WORKSPACE%:/w" -w /w ^
+                    --entrypoint sh curlimages/curl:latest ^
+                    scripts/smoke-test.sh http://localhost:80 smoke-results.txt
+                '''
+            }
+        }
     }
 
     post {
         always {
+            echo 'Generating pipeline report...'
+            bat """
+                docker run --rm --user root ^
+                -v "%WORKSPACE%:/w" -w /w ^
+                -e JOB_NAME -e BUILD_NUMBER -e BUILD_URL -e BRANCH_NAME ^
+                -e CHANGE_ID -e CHANGE_TARGET -e TAG_NAME -e GIT_COMMIT ^
+                -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=* ^
+                --entrypoint sh alpine/git:latest ^
+                scripts/pipeline-report.sh ${currentBuild.currentResult} pipeline-report.txt || exit /b 0
+            """
+            archiveArtifacts artifacts: 'build.log, smoke-results.txt, pipeline-report.txt', allowEmptyArchive: true
             bat 'docker rm -f classora-ci-%BUILD_NUMBER% 2>NUL || exit /b 0'
         }
     }
